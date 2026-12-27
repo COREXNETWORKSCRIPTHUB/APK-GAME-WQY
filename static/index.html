@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APK GAME WQY — Real APK Builder</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #070b12;
+      background-image: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(16, 185, 129, 0.16), transparent);
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .font-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    input[type="range"].realism-slider {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 8px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #06b6d4 0%, #10b981 50%, #f59e0b 85%, #ef4444 100%);
+      outline: none; cursor: pointer;
+    }
+    input[type="range"].realism-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 22px; height: 22px;
+      border-radius: 9999px; background: #f8fafc; border: 3px solid #10b981;
+    }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="max-w-3xl mx-auto px-4 py-8 sm:py-12">
+    <header class="text-center mb-8">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs mb-3">
+        Render.com Android APK Compiler
+      </div>
+      <h1 class="text-3xl font-extrabold font-mono text-white tracking-tight">APK GAME WQY</h1>
+      <p class="text-slate-400 text-sm mt-1">Please enter the command to create the app apk</p>
+    </header>
+
+    <form id="build-form" class="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 shadow-2xl space-y-5">
+      <div>
+        <label for="app-name" class="block font-mono text-sm text-slate-200 mb-2">App name:</label>
+        <div class="flex items-center rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 focus-within:border-emerald-500">
+          <span class="font-mono text-emerald-400 text-lg mr-2">[</span>
+          <input id="app-name" type="text" maxlength="40" required placeholder="My Awesome Game" class="w-full bg-transparent text-white font-mono focus:outline-none" />
+          <span class="font-mono text-emerald-400 text-lg ml-2">]</span>
+        </div>
+      </div>
+
+      <div>
+        <label for="app-version" class="block font-mono text-sm text-slate-200 mb-2">App version:</label>
+        <div class="flex items-center rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 focus-within:border-cyan-500">
+          <span class="font-mono text-cyan-400 text-lg mr-2">[</span>
+          <input id="app-version" type="text" maxlength="20" required value="1.0.0" placeholder="1.0.0" class="w-full bg-transparent text-white font-mono focus:outline-none" />
+          <span class="font-mono text-cyan-400 text-lg ml-2">]</span>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <label for="realism-range" class="font-mono text-sm font-semibold text-white">Realism 1-90</label>
+          <span id="realism-val" class="font-mono font-bold text-emerald-400 text-lg">45</span>
+        </div>
+        <input id="realism-range" type="range" min="1" max="90" value="45" class="realism-slider" />
+      </div>
+
+      <button id="build-btn" type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 disabled:opacity-60 text-slate-950 font-mono font-extrabold uppercase tracking-widest transition-all">
+        build
+      </button>
+
+      <div id="status-box" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-4 font-mono text-xs text-slate-300 leading-relaxed"></div>
+    </form>
+  </div>
+
+  <script>
+    const form = document.getElementById('build-form');
+    const nameInput = document.getElementById('app-name');
+    const verInput = document.getElementById('app-version');
+    const rangeInput = document.getElementById('realism-range');
+    const valSpan = document.getElementById('realism-val');
+    const buildBtn = document.getElementById('build-btn');
+    const statusBox = document.getElementById('status-box');
+
+    rangeInput.addEventListener('input', () => { valSpan.textContent = rangeInput.value; });
+
+    function setStatus(msg, cls = 'text-slate-300') {
+      statusBox.classList.remove('hidden');
+      statusBox.className = `rounded-xl bg-slate-950 border border-slate-800 p-4 font-mono text-xs leading-relaxed ${cls}`;
+      statusBox.textContent = msg;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const appName = nameInput.value.trim();
+      const appVersion = verInput.value.trim() || '1.0.0';
+      const realism = parseInt(rangeInput.value, 10) || 45;
+      if (!appName) return;
+
+      buildBtn.disabled = true;
+      buildBtn.textContent = 'compiling real apk...';
+      setStatus(`กำลังคอมไพล์ "${appName}" v${appVersion} (Realism ${realism}/90) บน Render.com ด้วย Android SDK...`, 'text-amber-300');
+
+      try {
+        const res = await fetch('/api/build', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ appName, appVersion, realism })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ error: 'HTTP ' + res.status }));
+          throw new Error(err.error || 'Build failed');
+        }
+        const blob = await res.blob();
+        const disp = res.headers.get('Content-Disposition') || '';
+        const match = disp.match(/filename="?([^"]+)"?/i);
+        const filename = match ? match[1] : `wqy-game-v${appVersion}-r${realism}.apk`;
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+        setStatus(`สำเร็จ! ดาวน์โหลดไฟล์ ${filename} (${(blob.size / 1024).toFixed(1)} KB) แล้ว`, 'text-emerald-400');
+      } catch (err) {
+        setStatus(`เกิดข้อผิดพลาด: ${err.message}`, 'text-rose-400');
+      } finally {
+        buildBtn.disabled = false;
+        buildBtn.textContent = 'build';
+      }
+    });
+  </script>
+</body>
+</html>
