@@ -66,8 +66,8 @@ def sanitize_pkg_segment(name: str) -> str:
 
 
 def sanitize_file_slug(name: str) -> str:
-    cleaned = re.sub(r"[^a-z0-9]+", "-", (name or "").strip().lower()).strip("-")
-    return cleaned[:32] or "vobo-app"
+    cleaned = re.sub(r"[^a-zA-Z0-9ก-๙_-]+", "-", (name or "").strip()).strip("-")
+    return cleaned[:40] or "vobo-app"
 
 
 def sanitize_version(ver: str) -> str:
@@ -102,8 +102,8 @@ def detect_theme(prompt_text: str) -> dict:
         return {"sky1": "#041628", "sky2": "#0c4a6e", "accent": "#22d3ee", "c1": "#06b6d4", "c2": "#3b82f6", "shape": "circle"}
     if any(k in kw for k in ("forest", "nature", "ป่า", "เขียว")):
         return {"sky1": "#052e16", "sky2": "#14532d", "accent": "#4ade80", "c1": "#16a34a", "c2": "#84cc16", "shape": "diamond"}
-    if any(k in kw for k in ("vpn", "shield", "security", "ปลอดภัย", "เน็ต")):
-        return {"sky1": "#04131c", "sky2": "#0f766e", "accent": "#2dd4bf", "c1": "#0d9488", "c2": "#38bdf8", "shape": "square"}
+    if any(k in kw for k in ("นับ", "count", "click", "คลิก", "เลข")):
+        return {"sky1": "#0b1120", "sky2": "#1e3a5f", "accent": "#38bdf8", "c1": "#0284c7", "c2": "#10b981", "shape": "square"}
     return {"sky1": "#070b14", "sky2": "#1e293b", "accent": "#38bdf8", "c1": "#6366f1", "c2": "#22d3ee", "shape": "diamond"}
 
 
@@ -123,7 +123,6 @@ def make_themed_icon(size: int, c1_hex: str, c2_hex: str, shape: str = "diamond"
             r = int(c1[0] * (1 - t) + c2[0] * t)
             g = int(c1[1] * (1 - t) + c2[1] * t)
             b = int(c1[2] * (1 - t) + c2[2] * t)
-
             ax, ay = abs(x - cx), abs(y - cy)
             if shape == "circle":
                 inside = (ax * ax + ay * ay) < (size * 0.22) ** 2
@@ -161,48 +160,153 @@ def convert_to_icon_png(raw_bytes: bytes, size: int = 192):
         return None
 
 
+def parse_count_range(prompt_text: str):
+    """Detect commands like 'นับ1-1000', 'นับ 1 ถึง 500', 'count 1-100'."""
+    m = re.search(r"(\d+)\s*(?:-|ถึง|to)\s*(\d+)", prompt_text, re.IGNORECASE)
+    if m:
+        lo, hi = int(m.group(1)), int(m.group(2))
+        if hi > lo:
+            return lo, min(hi, 1000000)
+    if any(k in (prompt_text or "").lower() for k in ("นับ", "count", "click", "คลิก")):
+        return 1, 1000
+    return None
+
+
+def build_counter_game_html(app_name: str, lo: int, hi: int, theme: dict, has_icon: bool) -> str:
+    safe_name = saxutils.escape(app_name)
+    icon_img = '<img src="app_icon.png" class="logo" alt="icon" />' if has_icon else ""
+    return f"""<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>{safe_name}</title>
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }}
+  body {{
+    min-height: 100vh; background: linear-gradient(160deg, {theme["sky1"]}, {theme["sky2"]});
+    color: #f8fafc; font-family: system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px;
+  }}
+  .wrap {{ width: 100%; max-width: 390px; text-align: center; }}
+  .logo {{ width: 76px; height: 76px; border-radius: 20px; object-fit: cover; margin-bottom: 10px; border: 2px solid rgba(255,255,255,0.22); }}
+  h1 {{ font-size: 24px; color: {theme["accent"]}; margin-bottom: 14px; }}
+  .display {{
+    background: rgba(15,23,42,0.85); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 24px; padding: 26px 16px; margin-bottom: 16px;
+  }}
+  .num {{ font-size: 64px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.05; }}
+  .range {{ font-size: 13px; color: #94a3b8; margin-top: 6px; }}
+  .bar {{ width: 100%; height: 10px; background: rgba(255,255,255,0.1); border-radius: 99px; overflow: hidden; margin-top: 14px; }}
+  .fill {{ height: 100%; width: 0%; background: {theme["accent"]}; transition: width 0.1s; }}
+  .main-btn {{
+    width: 100%; padding: 22px; border: none; border-radius: 20px;
+    background: {theme["accent"]}; color: #020617; font-size: 24px; font-weight: 900;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.35); margin-bottom: 12px;
+  }}
+  .main-btn:active {{ transform: scale(0.97); }}
+  .row {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }}
+  .sub-btn {{
+    padding: 13px 6px; border: 1px solid rgba(255,255,255,0.18); border-radius: 14px;
+    background: rgba(15,23,42,0.85); color: #f8fafc; font-size: 16px; font-weight: 700;
+  }}
+  .sub-btn:active {{ transform: scale(0.96); }}
+  .reset-btn {{
+    width: 100%; padding: 12px; border: 1px solid rgba(244,63,94,0.45); border-radius: 14px;
+    background: rgba(136,19,55,0.35); color: #fda4af; font-size: 15px; font-weight: 700;
+  }}
+  .win {{ display: none; margin-top: 12px; font-size: 18px; font-weight: 800; color: #4ade80; }}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    {icon_img}
+    <h1>{safe_name}</h1>
+    <div class="display">
+      <div class="num" id="num">{lo}</div>
+      <div class="range">{lo} / {hi}</div>
+      <div class="bar"><div class="fill" id="fill"></div></div>
+    </div>
+    <button class="main-btn" id="btn-plus1">+1</button>
+    <div class="row">
+      <button class="sub-btn" id="btn-minus1">-1</button>
+      <button class="sub-btn" id="btn-plus10">+10</button>
+      <button class="sub-btn" id="btn-plus100">+100</button>
+    </div>
+    <button class="reset-btn" id="btn-reset">รีเซ็ต</button>
+    <div class="win" id="win">ครบ {hi} แล้ว!</div>
+  </div>
+<script>
+(() => {{
+  const LO = {lo}, HI = {hi};
+  let val = LO;
+  const numEl = document.getElementById('num');
+  const fillEl = document.getElementById('fill');
+  const winEl = document.getElementById('win');
+
+  function update() {{
+    numEl.textContent = val;
+    const pct = Math.max(0, Math.min(100, ((val - LO) / Math.max(1, HI - LO)) * 100));
+    fillEl.style.width = pct + '%';
+    winEl.style.display = val >= HI ? 'block' : 'none';
+  }}
+  function add(d) {{
+    val = Math.max(LO, Math.min(HI, val + d));
+    update();
+  }}
+  document.getElementById('btn-plus1').addEventListener('click', () => add(1));
+  document.getElementById('btn-minus1').addEventListener('click', () => add(-1));
+  document.getElementById('btn-plus10').addEventListener('click', () => add(10));
+  document.getElementById('btn-plus100').addEventListener('click', () => add(100));
+  document.getElementById('btn-reset').addEventListener('click', () => {{ val = LO; update(); }});
+  update();
+}})();
+</script>
+</body>
+</html>
+"""
+
+
 def generate_with_ai(app_name: str, app_version: str, prompt_text: str, perms: dict, has_uploaded_icon: bool):
     if not GEMINI_API_KEY:
         return None, None, "no_api_key"
 
     perm_instructions = []
     if perms["overlay"]:
-        perm_instructions.append("- Provide a working button that calls window.VOBO && window.VOBO.requestOverlay() to request Display Over Other Apps permission.")
+        perm_instructions.append("- Include a button calling window.VOBO && window.VOBO.requestOverlay().")
     if perms["vpn"]:
-        perm_instructions.append("- Provide a working button that calls window.VOBO && window.VOBO.requestVpn() to request real Android VPN permission.")
+        perm_instructions.append("- Include a button calling window.VOBO && window.VOBO.requestVpn().")
     if perms["settings"]:
-        perm_instructions.append("- Provide a working button that calls window.VOBO && window.VOBO.requestWriteSettings() to request Modify System Settings permission.")
+        perm_instructions.append("- Include a button calling window.VOBO && window.VOBO.requestWriteSettings().")
 
-    icon_hint = 'The app icon image is available at file path: app_icon.png (use <img src="app_icon.png"> in header).' if has_uploaded_icon else ""
+    icon_hint = 'Display the user icon image using <img src="app_icon.png"> cleanly.' if has_uploaded_icon else ""
     perm_text = "\n".join(perm_instructions) if perm_instructions else "- None"
-    user_cmd = prompt_text or "สร้างแอปอเนกประสงค์ที่มีปุ่มใช้งานได้จริง"
+    user_cmd = prompt_text or "สร้างเกมกดปุ่มเก็บคะแนน"
 
     system_prompt = (
         "You are VOBO Android App Builder.\n"
-        "Create a complete, polished, self-contained single-file mobile HTML/CSS/JS app (Thai UI) that runs offline inside Android WebView.\n"
+        "Build the ACTUAL working app/game requested by the user as a single self-contained mobile HTML/CSS/JS file (Thai labels).\n"
+        "CRITICAL: Do NOT display or repeat the user's command sentence inside the app UI. Build ONLY the real interactive app, controls, and buttons.\n"
         f"App Name: {app_name}\n"
         f"Version: {app_version}\n"
-        f"User Command: {user_cmd}\n"
+        f"Request: {user_cmd}\n"
         f"{icon_hint}\n"
-        "Enabled Android Permission Bridges:\n"
+        "Permission bridges:\n"
         f"{perm_text}\n\n"
-        "Return ONLY valid JSON (no markdown fences) with these exact keys:\n"
+        "Return ONLY valid JSON with keys:\n"
         "{\n"
         '  "icon_color_1": "#RRGGBB",\n'
         '  "icon_color_2": "#RRGGBB",\n'
         '  "icon_shape": "diamond" | "circle" | "square",\n'
-        '  "html": "<!DOCTYPE html>...complete working interactive app..."\n'
+        '  "html": "<!DOCTYPE html>...complete working app..."\n'
         "}\n"
-        "Rules for html:\n"
-        "- Zero external CDN dependencies (inline CSS & JS only, works offline in WebView).\n"
-        "- Mobile-first, responsive, touch-friendly buttons, dark or theme-matched stylish UI.\n"
-        "- Every button MUST have real working JavaScript logic (never alert()/confirm()/prompt()).\n"
+        "Rules: inline CSS/JS only, zero external CDNs, no alert()/confirm()/prompt(), every button must work.\n"
     )
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     payload = {
         "contents": [{"parts": [{"text": system_prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7},
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.6},
     }
     req = urllib.request.Request(
         url,
@@ -231,71 +335,11 @@ def generate_with_ai(app_name: str, app_version: str, prompt_text: str, perms: d
         return None, None, "ai_error"
 
 
-def build_fallback_html(app_name, app_version, prompt_text, android_label, perms, theme, has_icon) -> str:
-    safe_name = saxutils.escape(app_name)
-    safe_ver = saxutils.escape(app_version)
-    safe_prompt = saxutils.escape(prompt_text or "แอปสร้างจาก VOBO")
-    icon_tag = '<img src="app_icon.png" style="width:72px;height:72px;border-radius:18px;margin-bottom:12px;object-fit:cover;border:2px solid rgba(255,255,255,0.2);" />' if has_icon else ""
-
-    perm_buttons = ""
-    if perms["overlay"]:
-        perm_buttons += '<button class="pbtn" onclick="if(window.VOBO)window.VOBO.requestOverlay()">ขอสิทธิ์แสดงทับแอปอื่น</button>'
-    if perms["vpn"]:
-        perm_buttons += '<button class="pbtn" onclick="if(window.VOBO)window.VOBO.requestVpn()">ขอสิทธิ์ VPN</button>'
-    if perms["settings"]:
-        perm_buttons += '<button class="pbtn" onclick="if(window.VOBO)window.VOBO.requestWriteSettings()">ขอสิทธิ์แก้ไขระบบ</button>'
-
-    return f"""<!DOCTYPE html>
-<html lang="th">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-<title>{safe_name}</title>
-<style>
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{
-    min-height: 100vh; background: linear-gradient(160deg, {theme["sky1"]}, {theme["sky2"]});
-    color: #f8fafc; font-family: system-ui, sans-serif;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center;
-  }}
-  .card {{
-    width: 100%; max-width: 390px; background: rgba(15,23,42,0.82);
-    border: 1px solid rgba(255,255,255,0.14); border-radius: 22px; padding: 24px;
-  }}
-  h1 {{ font-size: 25px; color: {theme["accent"]}; margin-bottom: 4px; }}
-  .meta {{ font-size: 12px; color: #94a3b8; margin-bottom: 14px; }}
-  .prompt {{
-    background: rgba(2,6,23,0.65); border-radius: 12px; padding: 12px;
-    font-size: 13px; color: #e2e8f0; margin-bottom: 14px; word-break: break-word;
-  }}
-  .mainbtn {{
-    width: 100%; padding: 12px; border: none; border-radius: 12px;
-    background: rgba(2,6,23,0.65); border-radius: 12px; padding: 12px;
-    font-size: 13px; color: #e2e8f0; margin-bottom: 14px; word-break: break-word;
-  }}
-  .mainbtn {{
-    width: 100%; padding: 12px; border: none; border-radius: 12px;
-    background: {theme["accent"]}; color: #020617; font-weight: 800; font-size: 15px; margin-bottom: 8px;
-  }}
-  .pbtn {{
-    width: 100%; padding: 10px; border: 1px solid rgba(255,255,255,0.2); border-radius: 10px;
-    background: rgba(30,41,59,0.9); color: #6ee7b7; font-weight: 700; font-size: 13px; margin-top: 6px;
-  }}
-</style>
-</head>
-<body>
-  <div class="card">
-    {icon_tag}
-    <h1>{safe_name}</h1>
-    <div class="meta">v{safe_ver} • {saxutils.escape(android_label)}</div>
-    <div class="prompt">{safe_prompt}</div>
-    <button class="mainbtn" onclick="document.getElementById('msg').textContent='ทำงานปกติ • ' + new Date().toLocaleTimeString()">ทดสอบปุ่มใช้งาน</button>
-    {perm_buttons}
-    <p id="msg" style="margin-top:12px;font-size:13px;color:#fcd34d;"></p>
-  </div>
-</body>
-</html>
-"""
+def build_default_app_html(app_name: str, prompt_text: str, perms: dict, theme: dict, has_icon: bool) -> str:
+    cnt = parse_count_range(prompt_text)
+    if cnt:
+        return build_counter_game_html(app_name, cnt[0], cnt[1], theme, has_icon)
+    return build_counter_game_html(app_name, 1, 1000, theme, has_icon)
 
 
 def run_cmd(cmd):
@@ -343,11 +387,12 @@ def build_apk():
     prompt_text = str(request.form.get("prompt", "")).strip()[:500]
     app_name = str(request.form.get("appName", "")).strip()[:40]
     app_version = sanitize_version(str(request.form.get("appVersion", "1.0.0")))
-    android_label = str(request.form.get("androidLabel", "Android 14 (API 34)")).strip()[:40]
+    android_label = str(request.form.get("androidLabel", "Android 14")).strip()[:40]
     try:
-        min_sdk = max(24, min(34, int(request.form.get("androidApi", 24))))
+        raw_api = int(request.form.get("androidApi", 23))
     except (TypeError, ValueError):
-        min_sdk = 24
+        raw_api = 23
+    min_sdk = max(23, min(34, raw_api))
 
     perms = {
         "overlay": request.form.get("allowOverlay") == "1",
@@ -390,9 +435,7 @@ def build_apk():
         perm_lines.append('    <uses-permission android:name="android.permission.WRITE_SETTINGS" />')
     perms_xml = "\n".join(perm_lines)
 
-    final_html = ai_html if ai_html else build_fallback_html(
-        app_name, app_version, prompt_text, android_label, perms, theme, bool(uploaded_icon_bytes)
-    )
+    final_html = ai_html if ai_html else build_default_app_html(app_name, prompt_text, perms, theme, bool(uploaded_icon_bytes))
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="vobo_apk_"))
     try:
@@ -479,17 +522,15 @@ public class MainActivity extends Activity {{
 
     private void openOverlayPermission() {{
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {{
-            Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + getPackageName()));
-            startActivity(intent);
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
         }}
     }}
 
     private void openWriteSettingsPermission() {{
         if (Build.VERSION.SDK_INT >= 23 && !Settings.System.canWrite(this)) {{
-            Intent intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                    Uri.parse("package:" + getPackageName()));
-            startActivity(intent);
+            startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:" + getPackageName())));
         }}
     }}
 
@@ -556,7 +597,7 @@ public class MainActivity extends Activity {{
             "id": app_id,
             "appName": app_name,
             "appVersion": app_version,
-            "androidLabel": android_label.replace(" (API " + str(min_sdk) + ")", ""),
+            "androidLabel": android_label,
             "fileName": apk_filename,
             "sizeKb": size_kb,
             "permissions": perms,
