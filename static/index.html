@@ -3,135 +3,397 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>APK GAME WQY — Real APK Builder</title>
+  <title>VOBO — สร้างแอป APK</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
     body {
-      font-family: 'Inter', sans-serif;
-      background-color: #070b12;
-      background-image: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(16, 185, 129, 0.16), transparent);
-      color: #e2e8f0;
+      font-family: 'Noto Sans Thai', system-ui, sans-serif;
+      background-color: #070b14;
+      background-image: radial-gradient(ellipse 80% 45% at 50% -15%, rgba(99, 102, 241, 0.2), transparent);
+      color: #f1f5f9;
       min-height: 100vh;
     }
     .font-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
-    input[type="range"].realism-slider {
-      -webkit-appearance: none; appearance: none; width: 100%; height: 8px;
-      border-radius: 9999px;
-      background: linear-gradient(90deg, #06b6d4 0%, #10b981 50%, #f59e0b 85%, #ef4444 100%);
-      outline: none; cursor: pointer;
-    }
-    input[type="range"].realism-slider::-webkit-slider-thumb {
-      -webkit-appearance: none; appearance: none; width: 22px; height: 22px;
-      border-radius: 9999px; background: #f8fafc; border: 3px solid #10b981;
-    }
+    .toggle-track { transition: background-color 0.2s ease; }
+    .toggle-thumb { transition: transform 0.2s ease; }
   </style>
 </head>
 <body class="antialiased">
-  <div class="max-w-3xl mx-auto px-4 py-8 sm:py-12">
-    <header class="text-center mb-8">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs mb-3">
-        Render.com Android APK Compiler
+  <div class="max-w-3xl mx-auto px-4 py-6 sm:py-10">
+    <!-- Header + Tabs -->
+    <header class="mb-6">
+      <div class="flex items-center justify-between flex-wrap gap-3 mb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center font-mono font-extrabold text-slate-950 text-xl shadow-lg">
+            V
+          </div>
+          <h1 class="text-3xl font-extrabold font-mono tracking-wider text-white">VOBO</h1>
+        </div>
+        <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300">
+          APK Builder
+        </span>
       </div>
-      <h1 class="text-3xl font-extrabold font-mono text-white tracking-tight">APK GAME WQY</h1>
-      <p class="text-slate-400 text-sm mt-1">Please enter the command to create the app apk</p>
+
+      <!-- Navigation: หน้าหลัก | แอปที่สร้างแล้ว -->
+      <nav class="flex items-center rounded-xl bg-slate-900/90 border border-slate-800 p-1 text-sm font-semibold">
+        <button id="tab-home" type="button" class="flex-1 py-2.5 px-3 rounded-lg bg-indigo-600 text-white transition-all">
+          หน้าหลัก
+        </button>
+        <span class="text-slate-700 px-1 select-none">|</span>
+        <button id="tab-apps" type="button" class="flex-1 py-2.5 px-3 rounded-lg text-slate-400 hover:text-white transition-all">
+          แอปที่สร้างแล้ว <span id="apps-count" class="ml-1 text-xs px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+        </button>
+      </nav>
     </header>
 
-    <form id="build-form" class="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 shadow-2xl space-y-5">
-      <div>
-        <label for="app-name" class="block font-mono text-sm text-slate-200 mb-2">App name:</label>
-        <div class="flex items-center rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 focus-within:border-emerald-500">
-          <span class="font-mono text-emerald-400 text-lg mr-2">[</span>
-          <input id="app-name" type="text" maxlength="40" required placeholder="My Awesome Game" class="w-full bg-transparent text-white font-mono focus:outline-none" />
-          <span class="font-mono text-emerald-400 text-lg ml-2">]</span>
+    <!-- View 1: หน้าหลัก -->
+    <section id="view-home">
+      <form id="vobo-form" class="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 sm:p-6 shadow-2xl space-y-5">
+        <!-- ใส่คำสั่งตรงนี้เพื่อสร้างแอป -->
+        <div>
+          <label for="app-prompt" class="block text-sm font-semibold text-slate-200 mb-2">
+            ใส่คำสั่งตรงนี้เพื่อสร้างแอป
+          </label>
+          <div class="rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 focus-within:border-indigo-400">
+            <textarea id="app-prompt" rows="3" maxlength="300" placeholder="[ พิมพ์คำสั่ง เช่น สร้างเกมอวกาศ สีม่วง เร็วๆ ]" class="w-full bg-transparent text-white placeholder-slate-500 text-sm focus:outline-none resize-none"></textarea>
+          </div>
+        </div>
+
+        <!-- ใส่รูปแอปตรงนี้ -->
+        <div>
+          <label class="block text-sm font-semibold text-slate-200 mb-2">
+            ใส่รูปแอปตรงนี้
+          </label>
+          <div class="flex items-center gap-4 rounded-xl bg-slate-950 border border-dashed border-slate-700 p-3.5">
+            <div id="icon-preview-box" class="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-700 flex items-center justify-center overflow-hidden shrink-0">
+              <svg class="w-7 h-7 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <label class="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm font-medium text-cyan-300 transition-colors">
+                <span>ใส่ไฟล์รูป</span>
+                <input id="icon-input" type="file" accept="image/*" class="hidden" />
+              </label>
+              <p id="icon-filename" class="text-xs text-slate-500 mt-1.5 truncate">ยังไม่ได้เลือกรูป (รองรับ PNG, JPG, WebP)</p>
+            </div>
+            <button id="remove-icon-btn" type="button" class="hidden text-xs text-rose-400 hover:text-rose-300 font-semibold px-2 py-1">
+              ลบ
+            </button>
+          </div>
+        </div>
+
+        <!-- ชื่อแอป [] -->
+        <div>
+          <label for="app-name" class="block text-sm font-semibold text-slate-200 mb-2">
+            ชื่อแอป
+          </label>
+          <div class="flex items-center rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 focus-within:border-indigo-400">
+            <span class="font-mono text-indigo-400 text-lg mr-2">[</span>
+            <input id="app-name" type="text" maxlength="40" required placeholder="กรอกชื่อแอป" class="w-full bg-transparent text-white text-sm focus:outline-none" />
+            <span class="font-mono text-indigo-400 text-lg ml-2">]</span>
+          </div>
+        </div>
+
+        <!-- เลือกเวอร์ชั่น [] & Android [] -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="app-version" class="block text-sm font-semibold text-slate-200 mb-2">
+              เลือกเวอร์ชั่น
+            </label>
+            <div class="flex items-center rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 focus-within:border-cyan-400">
+              <span class="font-mono text-cyan-400 text-lg mr-2">[</span>
+              <input id="app-version" type="text" maxlength="20" required value="1.0.0" placeholder="1.0.0" class="w-full bg-transparent text-white font-mono text-sm focus:outline-none" />
+              <span class="font-mono text-cyan-400 text-lg ml-2">]</span>
+            </div>
+          </div>
+
+          <div>
+            <label for="android-version" class="block text-sm font-semibold text-slate-200 mb-2">
+              Android
+            </label>
+            <div class="flex items-center rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 focus-within:border-emerald-400">
+              <span class="font-mono text-emerald-400 text-lg mr-2">[</span>
+              <select id="android-version" class="w-full bg-slate-950 text-white text-sm focus:outline-none">
+                <option value="24">Android 7.0 (API 24)</option>
+                <option value="26">Android 8.0 (API 26)</option>
+                <option value="28">Android 9.0 (API 28)</option>
+                <option value="29">Android 10 (API 29)</option>
+                <option value="30">Android 11 (API 30)</option>
+                <option value="31">Android 12 (API 31)</option>
+                <option value="33">Android 13 (API 33)</option>
+                <option value="34" selected>Android 14 (API 34)</option>
+              </select>
+              <span class="font-mono text-emerald-400 text-lg ml-2">]</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Permissions Toggles: ปิด/เปิด -->
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800 divide-y divide-slate-800/80">
+          <!-- อนุญาตแสดงทับแอปอื่น -->
+          <label class="flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer select-none">
+            <div>
+              <div class="text-sm font-medium text-slate-100">อนุญาตแสดงทับแอปอื่น</div>
+              <div class="text-[11px] font-mono text-slate-500">SYSTEM_ALERT_WINDOW</div>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span id="label-overlay" class="text-xs font-bold text-slate-500">ปิด</span>
+              <input id="perm-overlay" type="checkbox" class="sr-only" />
+              <div class="toggle-track w-11 h-6 rounded-full bg-slate-700 p-0.5 flex items-center">
+                <div class="toggle-thumb w-5 h-5 rounded-full bg-white shadow"></div>
+              </div>
+            </div>
+          </label>
+
+          <!-- อนุญาต vpn -->
+          <label class="flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer select-none">
+            <div>
+              <div class="text-sm font-medium text-slate-100">อนุญาตvpn</div>
+              <div class="text-[11px] font-mono text-slate-500">BIND_VPN_SERVICE</div>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span id="label-vpn" class="text-xs font-bold text-slate-500">ปิด</span>
+              <input id="perm-vpn" type="checkbox" class="sr-only" />
+              <div class="toggle-track w-11 h-6 rounded-full bg-slate-700 p-0.5 flex items-center">
+                <div class="toggle-thumb w-5 h-5 rounded-full bg-white shadow"></div>
+              </div>
+            </div>
+          </label>
+
+          <!-- อนุญาตแก้ไขระบบ -->
+          <label class="flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer select-none">
+            <div>
+              <div class="text-sm font-medium text-slate-100">อนุญาตแก้ไขระบบ</div>
+              <div class="text-[11px] font-mono text-slate-500">WRITE_SETTINGS</div>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span id="label-settings" class="text-xs font-bold text-slate-500">ปิด</span>
+              <input id="perm-settings" type="checkbox" class="sr-only" />
+              <div class="toggle-track w-11 h-6 rounded-full bg-slate-700 p-0.5 flex items-center">
+                <div class="toggle-thumb w-5 h-5 rounded-full bg-white shadow"></div>
+              </div>
+            </div>
+          </label>
+        </div>
+
+        <!-- ปุ่ม สร้าง -->
+        <button id="build-btn" type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-400 hover:brightness-110 disabled:opacity-60 text-slate-950 font-extrabold text-base tracking-wide shadow-lg transition-all">
+          สร้าง
+        </button>
+
+        <div id="status-box" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-xs leading-relaxed"></div>
+      </form>
+    </section>
+
+    <!-- View 2: แอปที่สร้างแล้ว -->
+    <section id="view-apps" class="hidden">
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 sm:p-6 shadow-2xl">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-xl font-bold text-white">แอปที่สร้างแล้ว</h2>
+          <button id="refresh-apps-btn" type="button" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">
+            รีเฟรช
+          </button>
+        </div>
+
+        <div id="apps-list" class="space-y-3">
+          <div class="text-sm text-slate-500 text-center py-8">
+            ยังไม่มีแอปที่สร้างไว้ — ไปที่หน้าหลักเพื่อสร้างแอปแรกได้เลย
+          </div>
         </div>
       </div>
-
-      <div>
-        <label for="app-version" class="block font-mono text-sm text-slate-200 mb-2">App version:</label>
-        <div class="flex items-center rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 focus-within:border-cyan-500">
-          <span class="font-mono text-cyan-400 text-lg mr-2">[</span>
-          <input id="app-version" type="text" maxlength="20" required value="1.0.0" placeholder="1.0.0" class="w-full bg-transparent text-white font-mono focus:outline-none" />
-          <span class="font-mono text-cyan-400 text-lg ml-2">]</span>
-        </div>
-      </div>
-
-      <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-4">
-        <div class="flex items-center justify-between mb-3">
-          <label for="realism-range" class="font-mono text-sm font-semibold text-white">Realism 1-90</label>
-          <span id="realism-val" class="font-mono font-bold text-emerald-400 text-lg">45</span>
-        </div>
-        <input id="realism-range" type="range" min="1" max="90" value="45" class="realism-slider" />
-      </div>
-
-      <button id="build-btn" type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 disabled:opacity-60 text-slate-950 font-mono font-extrabold uppercase tracking-widest transition-all">
-        build
-      </button>
-
-      <div id="status-box" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-4 font-mono text-xs text-slate-300 leading-relaxed"></div>
-    </form>
+    </section>
   </div>
 
   <script>
-    const form = document.getElementById('build-form');
-    const nameInput = document.getElementById('app-name');
-    const verInput = document.getElementById('app-version');
-    const rangeInput = document.getElementById('realism-range');
-    const valSpan = document.getElementById('realism-val');
+    const tabHome = document.getElementById('tab-home');
+    const tabApps = document.getElementById('tab-apps');
+    const viewHome = document.getElementById('view-home');
+    const viewApps = document.getElementById('view-apps');
+    const appsCount = document.getElementById('apps-count');
+    const appsList = document.getElementById('apps-list');
+    const refreshAppsBtn = document.getElementById('refresh-apps-btn');
+
+    const form = document.getElementById('vobo-form');
+    const promptInput = document.getElementById('app-prompt');
+    const iconInput = document.getElementById('icon-input');
+    const iconPreviewBox = document.getElementById('icon-preview-box');
+    const iconFilename = document.getElementById('icon-filename');
+    const removeIconBtn = document.getElementById('remove-icon-btn');
+    const appNameInput = document.getElementById('app-name');
+    const appVerInput = document.getElementById('app-version');
+    const androidVerSelect = document.getElementById('android-version');
     const buildBtn = document.getElementById('build-btn');
     const statusBox = document.getElementById('status-box');
 
-    rangeInput.addEventListener('input', () => { valSpan.textContent = rangeInput.value; });
+    let selectedIcon = null;
+
+    function switchTab(tab) {
+      const isHome = tab === 'home';
+      viewHome.classList.toggle('hidden', !isHome);
+      viewApps.classList.toggle('hidden', isHome);
+      tabHome.className = isHome
+        ? 'flex-1 py-2.5 px-3 rounded-lg bg-indigo-600 text-white transition-all'
+        : 'flex-1 py-2.5 px-3 rounded-lg text-slate-400 hover:text-white transition-all';
+      tabApps.className = !isHome
+        ? 'flex-1 py-2.5 px-3 rounded-lg bg-indigo-600 text-white transition-all'
+        : 'flex-1 py-2.5 px-3 rounded-lg text-slate-400 hover:text-white transition-all';
+      if (!isHome) loadBuiltApps();
+    }
+
+    tabHome.addEventListener('click', () => switchTab('home'));
+    tabApps.addEventListener('click', () => switchTab('apps'));
+    refreshAppsBtn.addEventListener('click', loadBuiltApps);
+
+    // Toggle visuals
+    function bindToggle(checkboxId, labelId) {
+      const cb = document.getElementById(checkboxId);
+      const lbl = document.getElementById(labelId);
+      const track = cb.nextElementSibling;
+      const thumb = track.firstElementChild;
+      const update = () => {
+        if (cb.checked) {
+          lbl.textContent = 'เปิด';
+          lbl.className = 'text-xs font-bold text-emerald-400';
+          track.classList.remove('bg-slate-700');
+          track.classList.add('bg-emerald-500');
+          thumb.style.transform = 'translateX(20px)';
+        } else {
+          lbl.textContent = 'ปิด';
+          lbl.className = 'text-xs font-bold text-slate-500';
+          track.classList.add('bg-slate-700');
+          track.classList.remove('bg-emerald-500');
+          thumb.style.transform = 'translateX(0px)';
+        }
+      };
+      cb.addEventListener('change', update);
+      update();
+    }
+    bindToggle('perm-overlay', 'label-overlay');
+    bindToggle('perm-vpn', 'label-vpn');
+    bindToggle('perm-settings', 'label-settings');
+
+    // Icon picker preview
+    const defaultIconSvg = iconPreviewBox.innerHTML;
+    iconInput.addEventListener('change', () => {
+      const f = iconInput.files && iconInput.files[0];
+      if (!f) return;
+      selectedIcon = f;
+      iconFilename.textContent = f.name;
+      removeIconBtn.classList.remove('hidden');
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(f);
+      img.className = 'w-full h-full object-cover';
+      iconPreviewBox.innerHTML = '';
+      iconPreviewBox.appendChild(img);
+    });
+    removeIconBtn.addEventListener('click', () => {
+      selectedIcon = null;
+      iconInput.value = '';
+      iconPreviewBox.innerHTML = defaultIconSvg;
+      iconFilename.textContent = 'ยังไม่ได้เลือกรูป (รองรับ PNG, JPG, WebP)';
+      removeIconBtn.classList.add('hidden');
+    });
 
     function setStatus(msg, cls = 'text-slate-300') {
       statusBox.classList.remove('hidden');
-      statusBox.className = `rounded-xl bg-slate-950 border border-slate-800 p-4 font-mono text-xs leading-relaxed ${cls}`;
+      statusBox.className = `rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-xs leading-relaxed ${cls}`;
       statusBox.textContent = msg;
+    }
+
+    async function loadBuiltApps() {
+      try {
+        const res = await fetch('/api/apps');
+        const apps = await res.json();
+        appsCount.textContent = String(apps.length);
+        appsList.innerHTML = '';
+
+        if (!apps.length) {
+          const empty = document.createElement('div');
+          empty.className = 'text-sm text-slate-500 text-center py-8';
+          empty.textContent = 'ยังไม่มีแอปที่สร้างไว้ — ไปที่หน้าหลักเพื่อสร้างแอปแรกได้เลย';
+          appsList.appendChild(empty);
+          return;
+        }
+
+        apps.forEach((app, idx) => {
+          const card = document.createElement('div');
+          card.className = 'flex items-center gap-3.5 rounded-xl bg-slate-950 border border-slate-800 p-3.5';
+
+          const num = document.createElement('div');
+          num.className = 'w-7 h-7 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center font-mono font-bold text-xs text-indigo-300 shrink-0';
+          num.textContent = String(idx + 1);
+
+          const icon = document.createElement('img');
+          icon.src = `/api/icon/${encodeURIComponent(app.id)}`;
+          icon.alt = app.appName;
+          icon.className = 'w-12 h-12 rounded-xl object-cover bg-slate-900 border border-slate-700 shrink-0';
+
+          const info = document.createElement('div');
+          info.className = 'flex-1 min-w-0';
+          const title = document.createElement('div');
+          title.className = 'font-bold text-sm text-white truncate';
+          title.textContent = app.appName;
+          const meta = document.createElement('div');
+          meta.className = 'text-xs text-slate-400 font-mono truncate mt-0.5';
+          meta.textContent = `v${app.appVersion} • Android ${app.androidLabel} • ${app.sizeKb} KB`;
+          info.append(title, meta);
+
+          const dl = document.createElement('a');
+          dl.href = `/api/download/${encodeURIComponent(app.id)}`;
+          dl.download = app.fileName;
+          dl.className = 'px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shrink-0 transition-colors';
+          dl.textContent = 'ดาวน์โหลด';
+
+          card.append(num, icon, info, dl);
+          appsList.appendChild(card);
+        });
+      } catch (e) {
+        appsList.innerHTML = '<div class="text-sm text-rose-400 text-center py-6">โหลดรายการไม่สำเร็จ</div>';
+      }
     }
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const appName = nameInput.value.trim();
-      const appVersion = verInput.value.trim() || '1.0.0';
-      const realism = parseInt(rangeInput.value, 10) || 45;
+      const appName = appNameInput.value.trim();
+      const appVersion = appVerInput.value.trim() || '1.0.0';
       if (!appName) return;
 
+      const fd = new FormData();
+      fd.append('prompt', promptInput.value.trim());
+      fd.append('appName', appName);
+      fd.append('appVersion', appVersion);
+      fd.append('androidApi', androidVerSelect.value);
+      fd.append('androidLabel', androidVerSelect.options[androidVerSelect.selectedIndex].text);
+      fd.append('allowOverlay', document.getElementById('perm-overlay').checked ? '1' : '0');
+      fd.append('allowVpn', document.getElementById('perm-vpn').checked ? '1' : '0');
+      fd.append('allowWriteSettings', document.getElementById('perm-settings').checked ? '1' : '0');
+      if (selectedIcon) fd.append('iconImage', selectedIcon);
+
       buildBtn.disabled = true;
-      buildBtn.textContent = 'compiling real apk...';
-      setStatus(`กำลังคอมไพล์ "${appName}" v${appVersion} (Realism ${realism}/90) บน Render.com ด้วย Android SDK...`, 'text-amber-300');
+      buildBtn.textContent = 'กำลังสร้างไฟล์ APK...';
+      setStatus(`กำลังคอมไพล์แอป "${appName}" v${appVersion}...`, 'text-amber-300');
 
       try {
-        const res = await fetch('/api/build', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ appName, appVersion, realism })
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({ error: 'HTTP ' + res.status }));
-          throw new Error(err.error || 'Build failed');
-        }
-        const blob = await res.blob();
-        const disp = res.headers.get('Content-Disposition') || '';
-        const match = disp.match(/filename="?([^"]+)"?/i);
-        const filename = match ? match[1] : `wqy-game-v${appVersion}-r${realism}.apk`;
+        const res = await fetch('/api/build', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Build failed');
 
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
-
-        setStatus(`สำเร็จ! ดาวน์โหลดไฟล์ ${filename} (${(blob.size / 1024).toFixed(1)} KB) แล้ว`, 'text-emerald-400');
+        setStatus(`สร้างแอป "${data.app.appName}" สำเร็จ! กำลังพาไปหน้า "แอปที่สร้างแล้ว"...`, 'text-emerald-400');
+        await loadBuiltApps();
+        setTimeout(() => switchTab('apps'), 700);
       } catch (err) {
         setStatus(`เกิดข้อผิดพลาด: ${err.message}`, 'text-rose-400');
       } finally {
         buildBtn.disabled = false;
-        buildBtn.textContent = 'build';
+        buildBtn.textContent = 'สร้าง';
       }
     });
+
+    loadBuiltApps();
   </script>
 </body>
 </html>
