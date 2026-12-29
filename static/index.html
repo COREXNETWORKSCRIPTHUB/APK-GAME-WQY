@@ -56,7 +56,7 @@
             ใส่คำสั่งตรงนี้เพื่อสร้างแอป
           </label>
           <div class="rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 focus-within:border-indigo-400">
-            <textarea id="app-prompt" rows="3" maxlength="300" placeholder="[ พิมพ์คำสั่ง เช่น สร้างเกมอวกาศ สีม่วง เร็วๆ ]" class="w-full bg-transparent text-white placeholder-slate-500 text-sm focus:outline-none resize-none"></textarea>
+            <textarea id="app-prompt" rows="3" maxlength="500" placeholder="[ เช่น สร้างเกมมีปุ่มนับ1-1000 ]" class="w-full bg-transparent text-white placeholder-slate-500 text-sm focus:outline-none resize-none"></textarea>
           </div>
         </div>
 
@@ -118,14 +118,18 @@
             <div class="flex items-center rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 focus-within:border-emerald-400">
               <span class="font-mono text-emerald-400 text-lg mr-2">[</span>
               <select id="android-version" class="w-full bg-slate-950 text-white text-sm focus:outline-none">
-                <option value="24">Android 7.0 (API 24)</option>
-                <option value="26">Android 8.0 (API 26)</option>
-                <option value="28">Android 9.0 (API 28)</option>
-                <option value="29">Android 10 (API 29)</option>
-                <option value="30">Android 11 (API 30)</option>
-                <option value="31">Android 12 (API 31)</option>
-                <option value="33">Android 13 (API 33)</option>
-                <option value="34" selected>Android 14 (API 34)</option>
+                <option value="23">Android 6.0</option>
+                <option value="24">Android 7.0</option>
+                <option value="26">Android 8.0</option>
+                <option value="28">Android 9.0</option>
+                <option value="29">Android 10</option>
+                <option value="30">Android 11</option>
+                <option value="31">Android 12</option>
+                <option value="33">Android 13</option>
+                <option value="34" selected>Android 14</option>
+                <option value="34">Android 15</option>
+                <option value="34">Android 16</option>
+                <option value="34">Android 17</option>
               </select>
               <span class="font-mono text-emerald-400 text-lg ml-2">]</span>
             </div>
@@ -248,7 +252,6 @@
     tabApps.addEventListener('click', () => switchTab('apps'));
     refreshAppsBtn.addEventListener('click', loadBuiltApps);
 
-    // Toggle visuals
     function bindToggle(checkboxId, labelId) {
       const cb = document.getElementById(checkboxId);
       const lbl = document.getElementById(labelId);
@@ -276,7 +279,6 @@
     bindToggle('perm-vpn', 'label-vpn');
     bindToggle('perm-settings', 'label-settings');
 
-    // Icon picker preview
     const defaultIconSvg = iconPreviewBox.innerHTML;
     iconInput.addEventListener('change', () => {
       const f = iconInput.files && iconInput.files[0];
@@ -339,7 +341,7 @@
           title.textContent = app.appName;
           const meta = document.createElement('div');
           meta.className = 'text-xs text-slate-400 font-mono truncate mt-0.5';
-          meta.textContent = `v${app.appVersion} • Android ${app.androidLabel} • ${app.sizeKb} KB`;
+          meta.textContent = `v${app.appVersion} • ${app.androidLabel} • ${app.sizeKb} KB`;
           info.append(title, meta);
 
           const dl = document.createElement('a');
