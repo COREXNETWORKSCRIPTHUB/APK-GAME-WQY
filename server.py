@@ -7,6 +7,8 @@ import struct
 import subprocess
 import tempfile
 import time
+import urllib.request
+import urllib.error
 import uuid
 import xml.sax.saxutils as saxutils
 import zipfile
@@ -28,6 +30,9 @@ PLATFORM_VERSION = os.environ.get("PLATFORM_VERSION", "android-34")
 KEYSTORE_PATH = os.environ.get("KEYSTORE_PATH", "/opt/keys/wqy-release.keystore")
 KEYSTORE_PASS = os.environ.get("KEYSTORE_PASS", "wqyandroid")
 KEY_ALIAS = os.environ.get("KEY_ALIAS", "wqykey")
+
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3-flash-preview").strip()
 
 BUILD_TOOLS_DIR = Path(ANDROID_HOME) / "build-tools" / BUILD_TOOLS_VERSION
 ANDROID_JAR = Path(ANDROID_HOME) / "platforms" / PLATFORM_VERSION / "android.jar"
@@ -77,31 +82,58 @@ def compute_version_code(ver: str) -> int:
     return max(1, min(nums[0] * 10000 + nums[1] * 100 + nums[2], 2147483647))
 
 
+def hex_to_rgb(h: str, fallback=(99, 102, 241)):
+    h = (h or "").strip().lstrip("#")
+    if len(h) == 6:
+        try:
+            return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+        except ValueError:
+            pass
+    return fallback
+
+
 def detect_theme(prompt_text: str) -> dict:
     kw = (prompt_text or "").lower()
     if any(k in kw for k in ("space", "galaxy", "อวกาศ", "ดาว", "ม่วง")):
-        return {"sky1": "#030014", "sky2": "#312e81", "accent": "#c084fc", "c1": (124, 58, 237), "c2": (56, 189, 248)}
+        return {"sky1": "#030014", "sky2": "#312e81", "accent": "#c084fc", "c1": "#7c3aed", "c2": "#38bdf8", "shape": "diamond"}
     if any(k in kw for k in ("fire", "lava", "ไฟ", "แดง", "มังกร")):
-        return {"sky1": "#1c0707", "sky2": "#7c2d12", "accent": "#fb923c", "c1": (239, 68, 68), "c2": (245, 158, 11)}
+        return {"sky1": "#1c0707", "sky2": "#7c2d12", "accent": "#fb923c", "c1": "#ef4444", "c2": "#f59e0b", "shape": "circle"}
     if any(k in kw for k in ("ocean", "water", "ทะเล", "น้ำ", "ฟ้า")):
-        return {"sky1": "#041628", "sky2": "#0c4a6e", "accent": "#22d3ee", "c1": (6, 182, 212), "c2": (59, 130, 246)}
+        return {"sky1": "#041628", "sky2": "#0c4a6e", "accent": "#22d3ee", "c1": "#06b6d4", "c2": "#3b82f6", "shape": "circle"}
     if any(k in kw for k in ("forest", "nature", "ป่า", "เขียว")):
-        return {"sky1": "#052e16", "sky2": "#14532d", "accent": "#4ade80", "c1": (22, 163, 74), "c2": (132, 204, 22)}
-    return {"sky1": "#070b14", "sky2": "#1e293b", "accent": "#38bdf8", "c1": (99, 102, 241), "c2": (34, 211, 238)}
+        return {"sky1": "#052e16", "sky2": "#14532d", "accent": "#4ade80", "c1": "#16a34a", "c2": "#84cc16", "shape": "diamond"}
+    if any(k in kw for k in ("vpn", "shield", "security", "ปลอดภัย", "เน็ต")):
+        return {"sky1": "#04131c", "sky2": "#0f766e", "accent": "#2dd4bf", "c1": "#0d9488", "c2": "#38bdf8", "shape": "square"}
+    return {"sky1": "#070b14", "sky2": "#1e293b", "accent": "#38bdf8", "c1": "#6366f1", "c2": "#22d3ee", "shape": "diamond"}
 
 
-def make_default_icon(size: int, theme: dict) -> bytes:
-    c1, c2 = theme["c1"], theme["c2"]
+def make_themed_icon(size: int, c1_hex: str, c2_hex: str, shape: str = "diamond") -> bytes:
+    c1, c2 = hex_to_rgb(c1_hex, (99, 102, 241)), hex_to_rgb(c2_hex, (34, 211, 238))
     raw_rows = bytearray()
     cx, cy = size / 2.0, size / 2.0
     for y in range(size):
         raw_rows.append(0)
         for x in range(size):
+            # Rounded square outer icon
+            dx = max(abs(x - cx) - size * 0.30, 0.0)
+            dy = max(abs(y - cy) - size * 0.30, 0.0)
+            if dx * dx + dy * dy > (size * 0.16) ** 2:
+                raw_rows.extend((0, 0, 0, 0))
+                continue
             t = (x + y) / (2.0 * size)
             r = int(c1[0] * (1 - t) + c2[0] * t)
             g = int(c1[1] * (1 - t) + c2[1] * t)
             b = int(c1[2] * (1 - t) + c2[2] * t)
-            if abs(x - cx) + abs(y - cy) < size * 0.18:
+
+            ax, ay = abs(x - cx), abs(y - cy)
+            inside = False
+            if shape == "circle":
+                inside = (ax * ax + ay * ay) < (size * 0.22) ** 2
+            elif shape == "square":
+                inside = max(ax, ay) < size * 0.19
+            else:
+                inside = (ax + ay) < size * 0.26
+            if inside:
                 r, g, b = 255, 255, 255
             raw_rows.extend((r, g, b, 255))
 
@@ -131,18 +163,86 @@ def convert_to_icon_png(raw_bytes: bytes, size: int = 192):
         return None
 
 
-def build_app_html(app_name, app_version, prompt_text, android_label, perms, theme) -> str:
+def generate_with_ai(app_name: str, app_version: str, prompt_text: str, perms: dict, has_uploaded_icon: bool):
+    """Call Gemini API to generate real working mobile HTML/CSS/JS + icon theme colors."""
+    if not GEMINI_API_KEY:
+        return None, None, "no_api_key"
+
+    perm_instructions = []
+    if perms["overlay"]:
+        perm_instructions.append("- Provide a working button that calls window.VOBO && window.VOBO.requestOverlay() to request Display Over Other Apps permission.")
+    if perms["vpn"]:
+        perm_instructions.append("- Provide a working button that calls window.VOBO && window.VOBO.requestVpn() to request real Android VPN permission.")
+    if perms["settings"]:
+        perm_instructions.append("- Provide a working button that calls window.VOBO && window.VOBO.requestWriteSettings() to request Modify System Settings permission.")
+
+    system_prompt = f"""You are VOBO Android App Builder.
+Create a complete, polished, self-contained single-file mobile HTML/CSS/JS app (Thai UI) that runs offline inside Android WebView.
+App Name: {app_name}
+Version: {app_version}
+User Command: {prompt_text or "สร้างแอปอเนกประสงค์ที่มีปุ่มใช้งานได้จริง"}
+{"The app icon image is available at file path: app_icon.png (use <img src=\"app_icon.png\"> in header)." if has_uploaded_icon else ""}
+Enabled Android Permission Bridges:
+{chr(10).join(perm_instructions) if perm_instructions else "- None"}
+
+Return ONLY valid JSON (no markdown fences) with these exact keys:
+{{
+  "icon_color_1": "#RRGGBB",
+  "icon_color_2": "#RRGGBB",
+  "icon_shape": "diamond" | "circle" | "square",
+  "html": "<!DOCTYPE html>...complete working interactive app..."
+}}
+Rules for html:
+- Zero external CDN dependencies (inline CSS & JS only, works offline in WebView).
+- Mobile-first, responsive, touch-friendly buttons, dark or theme-matched stylish UI.
+- Every button MUST have real working JavaScript logic (never alert()/confirm()/prompt()).
+"""
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    payload = {
+        "contents": [{"parts": [{"text": system_prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7},
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
+        text = re.sub(r"^```json\s*|\s*```$", "", text).strip()
+        parsed = json.loads(text)
+        html = parsed.get("html", "")
+        if "<!doctype html" in html.lower() or "<html" in html.lower():
+            colors = (
+                parsed.get("icon_color_1", "#6366f1"),
+                parsed.get("icon_color_2", "#22d3ee"),
+                parsed.get("icon_shape", "diamond"),
+            )
+            return html, colors, "ai"
+        return None, None, "ai_invalid_html"
+    except urllib.error.HTTPError as e:
+        return None, None, f"ai_http_{e.code}"
+    except Exception:
+        return None, None, "ai_error"
+
+
+def build_fallback_html(app_name, app_version, prompt_text, android_label, perms, theme, has_icon) -> str:
     safe_name = saxutils.escape(app_name)
     safe_ver = saxutils.escape(app_version)
     safe_prompt = saxutils.escape(prompt_text or "แอปสร้างจาก VOBO")
-    perm_badges = []
+    icon_tag = '<img src="app_icon.png" style="width:72px;height:72px;border-radius:18px;margin-bottom:12px;object-fit:cover;border:2px solid rgba(255,255,255,0.2);" />' if has_icon else ''
+
+    perm_buttons = ""
     if perms["overlay"]:
-        perm_badges.append("แสดงทับแอปอื่น: เปิด")
+        perm_buttons += '<button class="pbtn" onclick="if(window.VOBO)window.VOBO.requestOverlay()">ขอสิทธิ์แสดงทับแอปอื่น</button>'
     if perms["vpn"]:
-        perm_badges.append("VPN: เปิด")
+        perm_buttons += '<button class="pbtn" onclick="if(window.VOBO)window.VOBO.requestVpn()">ขอสิทธิ์ VPN</button>'
     if perms["settings"]:
-        perm_badges.append("แก้ไขระบบ: เปิด")
-    perm_html = " • ".join(perm_badges) if perm_badges else "ไม่มีสิทธิ์พิเศษเพิ่มเติม"
+        perm_buttons += '<button class="pbtn" onclick="if(window.VOBO)window.VOBO.requestWriteSettings()">ขอสิทธิ์แก้ไขระบบ</button>'
 
     return f"""<!DOCTYPE html>
 <html lang="th">
@@ -155,32 +255,36 @@ def build_app_html(app_name, app_version, prompt_text, android_label, perms, the
   body {{
     min-height: 100vh; background: linear-gradient(160deg, {theme["sky1"]}, {theme["sky2"]});
     color: #f8fafc; font-family: system-ui, sans-serif;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center;
   }}
   .card {{
-    width: 100%; max-width: 380px; background: rgba(15,23,42,0.78);
-    border: 1px solid rgba(255,255,255,0.14); border-radius: 20px; padding: 24px;
+    width: 100%; max-width: 390px; background: rgba(15,23,42,0.82);
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 22px; padding: 24px;
   }}
-  h1 {{ font-size: 26px; color: {theme["accent"]}; margin-bottom: 6px; }}
-  .meta {{ font-size: 13px; color: #94a3b8; margin-bottom: 14px; }}
+  h1 {{ font-size: 25px; color: {theme["accent"]}; margin-bottom: 4px; }}
+  .meta {{ font-size: 12px; color: #94a3b8; margin-bottom: 14px; }}
   .prompt {{
     background: rgba(2,6,23,0.65); border-radius: 12px; padding: 12px;
-    font-size: 14px; color: #e2e8f0; margin-bottom: 14px; word-break: break-word;
+    font-size: 13px; color: #e2e8f0; margin-bottom: 14px; word-break: break-word;
   }}
-  .perms {{ font-size: 12px; color: #6ee7b7; margin-bottom: 18px; }}
-  button {{
+  .mainbtn {{
     width: 100%; padding: 12px; border: none; border-radius: 12px;
-    background: {theme["accent"]}; color: #020617; font-weight: 800; font-size: 15px;
+    background: {theme["accent"]}; color: #020617; font-weight: 800; font-size: 15px; margin-bottom: 8px;
+  }}
+  .pbtn {{
+    width: 100%; padding: 10px; border: 1px solid rgba(255,255,255,0.2); border-radius: 10px;
+    background: rgba(30,41,59,0.9); color: #6ee7b7; font-weight: 700; font-size: 13px; margin-top: 6px;
   }}
 </style>
 </head>
 <body>
   <div class="card">
+    {icon_tag}
     <h1>{safe_name}</h1>
     <div class="meta">v{safe_ver} • {saxutils.escape(android_label)}</div>
     <div class="prompt">{safe_prompt}</div>
-    <div class="perms">{perm_html}</div>
-    <button onclick="document.getElementById('msg').textContent='แอป {safe_name} พร้อมใช้งานแล้ว!'">เริ่มต้นใช้งาน</button>
+    <button class="mainbtn" onclick="document.getElementById('msg').textContent='ทำงานปกติ • ' + new Date().toLocaleTimeString()">ทดสอบปุ่มใช้งาน</button>
+    {perm_buttons}
     <p id="msg" style="margin-top:12px;font-size:13px;color:#fcd34d;"></p>
   </div>
 </body>
@@ -196,7 +300,7 @@ def run_cmd(cmd):
 
 @app.route("/api/health", methods=["GET"])
 def health():
-    return jsonify({"status": "ok", "android_sdk": ANDROID_JAR.exists()})
+    return jsonify({"status": "ok", "android_sdk": ANDROID_JAR.exists(), "ai_enabled": bool(GEMINI_API_KEY)})
 
 
 @app.route("/", methods=["GET"])
@@ -221,22 +325,16 @@ def get_icon(app_id):
 @app.route("/api/download/<app_id>", methods=["GET"])
 def download_apk(app_id):
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", app_id)
-    apps = load_apps()
-    item = next((x for x in apps if x["id"] == safe_id), None)
+    item = next((x for x in load_apps() if x["id"] == safe_id), None)
     path = APPS_DIR / f"{safe_id}.apk"
     if not item or not path.exists():
         return jsonify({"error": "ไม่พบไฟล์ APK"}), 404
-    return send_file(
-        path,
-        as_attachment=True,
-        download_name=item["fileName"],
-        mimetype="application/vnd.android.package-archive",
-    )
+    return send_file(path, as_attachment=True, download_name=item["fileName"], mimetype="application/vnd.android.package-archive")
 
 
 @app.route("/api/build", methods=["POST"])
 def build_apk():
-    prompt_text = str(request.form.get("prompt", "")).strip()[:300]
+    prompt_text = str(request.form.get("prompt", "")).strip()[:500]
     app_name = str(request.form.get("appName", "")).strip()[:40]
     app_version = sanitize_version(str(request.form.get("appVersion", "1.0.0")))
     android_label = str(request.form.get("androidLabel", "Android 14 (API 34)")).strip()[:40]
@@ -264,13 +362,19 @@ def build_apk():
     apk_filename = f"{sanitize_file_slug(app_name)}-v{app_version}.apk"
 
     icon_file = request.files.get("iconImage")
-    icon_bytes = None
-    if icon_file and icon_file.filename:
-        icon_bytes = convert_to_icon_png(icon_file.read(), 192)
-    if not icon_bytes:
-        icon_bytes = make_default_icon(192, theme)
+    uploaded_icon_bytes = convert_to_icon_png(icon_file.read(), 192) if (icon_file and icon_file.filename) else None
 
-    # Save icon permanently for the "แอปที่สร้างแล้ว" list
+    # 1. Generate app UI with AI (or fallback)
+    ai_html, ai_colors, build_mode = generate_with_ai(app_name, app_version, prompt_text, perms, bool(uploaded_icon_bytes))
+
+    # 2. Pick launcher icon (uploaded image takes priority, else AI-themed icon)
+    if uploaded_icon_bytes:
+        icon_bytes = uploaded_icon_bytes
+    elif ai_colors:
+        icon_bytes = make_themed_icon(192, ai_colors[0], ai_colors[1], ai_colors[2])
+    else:
+        icon_bytes = make_themed_icon(192, theme["c1"], theme["c2"], theme["shape"])
+
     (APPS_DIR / f"{app_id}.png").write_bytes(icon_bytes)
 
     perm_lines = ['    <uses-permission android:name="android.permission.INTERNET" />']
@@ -281,6 +385,10 @@ def build_apk():
     if perms["settings"]:
         perm_lines.append('    <uses-permission android:name="android.permission.WRITE_SETTINGS" />')
     perms_xml = "\n".join(perm_lines)
+
+    final_html = ai_html if ai_html else build_fallback_html(
+        app_name, app_version, prompt_text, android_label, perms, theme, bool(uploaded_icon_bytes)
+    )
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="vobo_apk_"))
     try:
@@ -301,10 +409,8 @@ def build_apk():
             encoding="utf-8",
         )
         (res_dir / "drawable" / "ic_launcher.png").write_bytes(icon_bytes)
-        (assets_dir / "app.html").write_text(
-            build_app_html(app_name, app_version, prompt_text, android_label, perms, theme),
-            encoding="utf-8",
-        )
+        (assets_dir / "app_icon.png").write_bytes(icon_bytes)
+        (assets_dir / "app.html").write_text(final_html, encoding="utf-8")
 
         (tmp_dir / "AndroidManifest.xml").write_text(
             f'<?xml version="1.0" encoding="utf-8"?>\n'
@@ -330,14 +436,67 @@ def build_apk():
             encoding="utf-8",
         )
 
+        # Real Android runtime permission prompts + JS bridge window.VOBO
+        auto_overlay = "true" if perms["overlay"] else "false"
+        auto_vpn = "true" if perms["vpn"] else "false"
+        auto_settings = "true" if perms["settings"] else "false"
+
         (src_dir / "MainActivity.java").write_text(
             f"""package {package_name};
+
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.net.VpnService;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
 public class MainActivity extends Activity {{
+    private static final int REQ_VPN = 1001;
+
+    public class VoboBridge {{
+        @JavascriptInterface
+        public void requestOverlay() {{
+            runOnUiThread(() -> openOverlayPermission());
+        }}
+        @JavascriptInterface
+        public void requestWriteSettings() {{
+            runOnUiThread(() -> openWriteSettingsPermission());
+        }}
+        @JavascriptInterface
+        public void requestVpn() {{
+            runOnUiThread(() -> openVpnPermission());
+        }}
+    }}
+
+    private void openOverlayPermission() {{
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {{
+            Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        }}
+    }}
+
+    private void openWriteSettingsPermission() {{
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.System.canWrite(this)) {{
+            Intent intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        }}
+    }}
+
+    private void openVpnPermission() {{
+        Intent intent = VpnService.prepare(this);
+        if (intent != null) {{
+            startActivityForResult(intent, REQ_VPN);
+        }}
+    }}
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {{
         super.onCreate(savedInstanceState);
@@ -346,9 +505,15 @@ public class MainActivity extends Activity {{
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
+        webView.addJavascriptInterface(new VoboBridge(), "VOBO");
         webView.setWebViewClient(new WebViewClient());
         webView.loadUrl("file:///android_asset/app.html");
         setContentView(webView);
+
+        // Request enabled permissions directly on first launch
+        if ({auto_overlay}) openOverlayPermission();
+        if ({auto_settings}) openWriteSettingsPermission();
+        if ({auto_vpn}) openVpnPermission();
     }}
 }}
 """,
@@ -393,6 +558,7 @@ public class MainActivity extends Activity {{
             "fileName": apk_filename,
             "sizeKb": size_kb,
             "permissions": perms,
+            "buildMode": build_mode,
             "createdAt": int(time.time()),
         }
         apps = load_apps()
