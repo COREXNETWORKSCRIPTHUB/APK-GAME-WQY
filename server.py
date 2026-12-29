@@ -114,7 +114,6 @@ def make_themed_icon(size: int, c1_hex: str, c2_hex: str, shape: str = "diamond"
     for y in range(size):
         raw_rows.append(0)
         for x in range(size):
-            # Rounded square outer icon
             dx = max(abs(x - cx) - size * 0.30, 0.0)
             dy = max(abs(y - cy) - size * 0.30, 0.0)
             if dx * dx + dy * dy > (size * 0.16) ** 2:
@@ -126,7 +125,6 @@ def make_themed_icon(size: int, c1_hex: str, c2_hex: str, shape: str = "diamond"
             b = int(c1[2] * (1 - t) + c2[2] * t)
 
             ax, ay = abs(x - cx), abs(y - cy)
-            inside = False
             if shape == "circle":
                 inside = (ax * ax + ay * ay) < (size * 0.22) ** 2
             elif shape == "square":
@@ -164,7 +162,6 @@ def convert_to_icon_png(raw_bytes: bytes, size: int = 192):
 
 
 def generate_with_ai(app_name: str, app_version: str, prompt_text: str, perms: dict, has_uploaded_icon: bool):
-    """Call Gemini API to generate real working mobile HTML/CSS/JS + icon theme colors."""
     if not GEMINI_API_KEY:
         return None, None, "no_api_key"
 
@@ -176,27 +173,31 @@ def generate_with_ai(app_name: str, app_version: str, prompt_text: str, perms: d
     if perms["settings"]:
         perm_instructions.append("- Provide a working button that calls window.VOBO && window.VOBO.requestWriteSettings() to request Modify System Settings permission.")
 
-    system_prompt = f"""You are VOBO Android App Builder.
-Create a complete, polished, self-contained single-file mobile HTML/CSS/JS app (Thai UI) that runs offline inside Android WebView.
-App Name: {app_name}
-Version: {app_version}
-User Command: {prompt_text or "สร้างแอปอเนกประสงค์ที่มีปุ่มใช้งานได้จริง"}
-{"The app icon image is available at file path: app_icon.png (use <img src=\"app_icon.png\"> in header)." if has_uploaded_icon else ""}
-Enabled Android Permission Bridges:
-{chr(10).join(perm_instructions) if perm_instructions else "- None"}
+    icon_hint = 'The app icon image is available at file path: app_icon.png (use <img src="app_icon.png"> in header).' if has_uploaded_icon else ""
+    perm_text = "\n".join(perm_instructions) if perm_instructions else "- None"
+    user_cmd = prompt_text or "สร้างแอปอเนกประสงค์ที่มีปุ่มใช้งานได้จริง"
 
-Return ONLY valid JSON (no markdown fences) with these exact keys:
-{{
-  "icon_color_1": "#RRGGBB",
-  "icon_color_2": "#RRGGBB",
-  "icon_shape": "diamond" | "circle" | "square",
-  "html": "<!DOCTYPE html>...complete working interactive app..."
-}}
-Rules for html:
-- Zero external CDN dependencies (inline CSS & JS only, works offline in WebView).
-- Mobile-first, responsive, touch-friendly buttons, dark or theme-matched stylish UI.
-- Every button MUST have real working JavaScript logic (never alert()/confirm()/prompt()).
-"""
+    system_prompt = (
+        "You are VOBO Android App Builder.\n"
+        "Create a complete, polished, self-contained single-file mobile HTML/CSS/JS app (Thai UI) that runs offline inside Android WebView.\n"
+        f"App Name: {app_name}\n"
+        f"Version: {app_version}\n"
+        f"User Command: {user_cmd}\n"
+        f"{icon_hint}\n"
+        "Enabled Android Permission Bridges:\n"
+        f"{perm_text}\n\n"
+        "Return ONLY valid JSON (no markdown fences) with these exact keys:\n"
+        "{\n"
+        '  "icon_color_1": "#RRGGBB",\n'
+        '  "icon_color_2": "#RRGGBB",\n'
+        '  "icon_shape": "diamond" | "circle" | "square",\n'
+        '  "html": "<!DOCTYPE html>...complete working interactive app..."\n'
+        "}\n"
+        "Rules for html:\n"
+        "- Zero external CDN dependencies (inline CSS & JS only, works offline in WebView).\n"
+        "- Mobile-first, responsive, touch-friendly buttons, dark or theme-matched stylish UI.\n"
+        "- Every button MUST have real working JavaScript logic (never alert()/confirm()/prompt()).\n"
+    )
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     payload = {
@@ -234,7 +235,7 @@ def build_fallback_html(app_name, app_version, prompt_text, android_label, perms
     safe_name = saxutils.escape(app_name)
     safe_ver = saxutils.escape(app_version)
     safe_prompt = saxutils.escape(prompt_text or "แอปสร้างจาก VOBO")
-    icon_tag = '<img src="app_icon.png" style="width:72px;height:72px;border-radius:18px;margin-bottom:12px;object-fit:cover;border:2px solid rgba(255,255,255,0.2);" />' if has_icon else ''
+    icon_tag = '<img src="app_icon.png" style="width:72px;height:72px;border-radius:18px;margin-bottom:12px;object-fit:cover;border:2px solid rgba(255,255,255,0.2);" />' if has_icon else ""
 
     perm_buttons = ""
     if perms["overlay"]:
@@ -264,6 +265,11 @@ def build_fallback_html(app_name, app_version, prompt_text, android_label, perms
   h1 {{ font-size: 25px; color: {theme["accent"]}; margin-bottom: 4px; }}
   .meta {{ font-size: 12px; color: #94a3b8; margin-bottom: 14px; }}
   .prompt {{
+    background: rgba(2,6,23,0.65); border-radius: 12px; padding: 12px;
+    font-size: 13px; color: #e2e8f0; margin-bottom: 14px; word-break: break-word;
+  }}
+  .mainbtn {{
+    width: 100%; padding: 12px; border: none; border-radius: 12px;
     background: rgba(2,6,23,0.65); border-radius: 12px; padding: 12px;
     font-size: 13px; color: #e2e8f0; margin-bottom: 14px; word-break: break-word;
   }}
@@ -364,10 +370,8 @@ def build_apk():
     icon_file = request.files.get("iconImage")
     uploaded_icon_bytes = convert_to_icon_png(icon_file.read(), 192) if (icon_file and icon_file.filename) else None
 
-    # 1. Generate app UI with AI (or fallback)
     ai_html, ai_colors, build_mode = generate_with_ai(app_name, app_version, prompt_text, perms, bool(uploaded_icon_bytes))
 
-    # 2. Pick launcher icon (uploaded image takes priority, else AI-themed icon)
     if uploaded_icon_bytes:
         icon_bytes = uploaded_icon_bytes
     elif ai_colors:
@@ -436,7 +440,6 @@ def build_apk():
             encoding="utf-8",
         )
 
-        # Real Android runtime permission prompts + JS bridge window.VOBO
         auto_overlay = "true" if perms["overlay"] else "false"
         auto_vpn = "true" if perms["vpn"] else "false"
         auto_settings = "true" if perms["settings"] else "false"
@@ -510,7 +513,6 @@ public class MainActivity extends Activity {{
         webView.loadUrl("file:///android_asset/app.html");
         setContentView(webView);
 
-        // Request enabled permissions directly on first launch
         if ({auto_overlay}) openOverlayPermission();
         if ({auto_settings}) openWriteSettingsPermission();
         if ({auto_vpn}) openVpnPermission();
